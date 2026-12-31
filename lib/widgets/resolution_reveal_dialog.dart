@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/daily_question.dart';
 import '../models/question_answer.dart';
+import '../services/scoring_service.dart';
 
 class ResolutionRevealDialog extends StatefulWidget {
   const ResolutionRevealDialog({
@@ -109,7 +110,12 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
     final isExactHit = q.type == QuestionType.estimation &&
         q.correctNumber != null &&
         myAnswer?.numericAnswer != null &&
-        (myAnswer!.numericAnswer! - q.correctNumber!).abs() < 1e-9;
+        ScoringService.isExactMatch(myAnswer!.numericAnswer!, q.correctNumber!);
+
+    final isCloseHit = q.type == QuestionType.estimation &&
+        q.correctNumber != null &&
+        myAnswer?.numericAnswer != null &&
+        ScoringService.isCloseMatch(myAnswer!.numericAnswer!, q.correctNumber!);
 
     final formattedDate = q.dateKey.length >= 10
         ? '${q.dateKey.substring(8, 10)}.${q.dateKey.substring(5, 7)}.${q.dateKey.substring(0, 4)}'
@@ -277,10 +283,12 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
                                 ),
                                 child: Text(
                                   isExactHit
-                                      ? '🎯 VOLLTREFFER! +$myPoints Pkt.'
-                                      : myPoints > 0
-                                          ? '🎉 Du bekommst +$myPoints Punkte!'
-                                          : 'Leider 0 Punkte diesmal',
+                                      ? '🎯 VOLLTREFFER (+10)! +$myPoints Pkt.'
+                                      : isCloseHit
+                                          ? '🔥 Nah dran (+3)! +$myPoints Pkt.'
+                                          : myPoints > 0
+                                              ? '🎉 Du bekommst +$myPoints Punkte!'
+                                              : 'Leider 0 Punkte diesmal',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,

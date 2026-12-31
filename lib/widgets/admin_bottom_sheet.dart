@@ -290,7 +290,7 @@ class _AdminBottomSheetState extends State<AdminBottomSheet> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Punkte: 1. Platz 10 · 2. Platz 7 · 3. Platz 5 · 4. Platz 3 · Rest 1 (+3 bei Volltreffer)',
+            'Punkte: Podium-Kurve (10 → 1 nach Teilnehmerzahl) · ±10 %: +3 · Volltreffer: +10',
             style: TextStyle(fontSize: 12, color: Colors.black54),
           ),
         ] else ...[

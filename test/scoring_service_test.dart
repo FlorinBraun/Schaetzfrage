@@ -30,31 +30,45 @@ void main() {
         pointsAwarded: const {},
       );
 
-  group('ScoringService - Estimation', () {
-    test('awards 10/7/5/3/1 by distance to correct number', () {
-      final q = makeEstimationQuestion();
-      final answers = [
-        QuestionAnswer(uid: 'u1', displayName: 'A', submittedAt: DateTime.now(), numericAnswer: 325), // diff 5 -> 1st (10)
-        QuestionAnswer(uid: 'u2', displayName: 'B', submittedAt: DateTime.now(), numericAnswer: 340), // diff 10 -> 2nd (7)
-        QuestionAnswer(uid: 'u3', displayName: 'C', submittedAt: DateTime.now(), numericAnswer: 300), // diff 30 -> 3rd (5)
-        QuestionAnswer(uid: 'u4', displayName: 'D', submittedAt: DateTime.now(), numericAnswer: 400), // diff 70 -> 4th (3)
-        QuestionAnswer(uid: 'u5', displayName: 'E', submittedAt: DateTime.now(), numericAnswer: 500), // diff 170 -> 5th (1)
-      ];
-
-      final points = ScoringService.calculatePoints(
-        question: q,
-        answers: answers,
-        correctNumber: 330,
+  group('ScoringService - Estimation (Podium-Kurve + Boni)', () {
+    test('produces dynamic podium curve for N=8 (10, 8, 7, 5, 4, 3, 2, 1)', () {
+      final curve8 = List.generate(
+        8,
+        (r) => ScoringService.estimationBasePointsForRank(r, 8),
       );
+      expect(curve8, [10, 8, 7, 5, 4, 3, 2, 1]);
 
-      expect(points, {'u1': 10, 'u2': 7, 'u3': 5, 'u4': 3, 'u5': 1});
+      final curve4 = List.generate(
+        4,
+        (r) => ScoringService.estimationBasePointsForRank(r, 4),
+      );
+      expect(curve4, [10, 6, 3, 1]);
     });
 
-    test('awards +3 exact match bonus', () {
+    test('awards podium curve + close bonus (+3 within ±10%)', () {
+      final q = makeEstimationQuestion();
+      // Target = 1000: ±10% is [900, 1100]
+      final answers = [
+        QuestionAnswer(uid: 'u1', displayName: 'A', submittedAt: DateTime.now(), numericAnswer: 980),  // 1st (10) + close (3) = 13
+        QuestionAnswer(uid: 'u2', displayName: 'B', submittedAt: DateTime.now(), numericAnswer: 1100), // 2nd (6)  + close (3) = 9
+        QuestionAnswer(uid: 'u3', displayName: 'C', submittedAt: DateTime.now(), numericAnswer: 800),  // 3rd (3)  + 0         = 3
+        QuestionAnswer(uid: 'u4', displayName: 'D', submittedAt: DateTime.now(), numericAnswer: 1500), // 4th (1)  + 0         = 1
+      ];
+
+      final points = ScoringService.calculatePoints(
+        question: q,
+        answers: answers,
+        correctNumber: 1000,
+      );
+
+      expect(points, {'u1': 13, 'u2': 9, 'u3': 3, 'u4': 1});
+    });
+
+    test('awards +10 exact match bonus (not stacked with +3 close bonus)', () {
       final q = makeEstimationQuestion();
       final answers = [
-        QuestionAnswer(uid: 'u1', displayName: 'A', submittedAt: DateTime.now(), numericAnswer: 330),
-        QuestionAnswer(uid: 'u2', displayName: 'B', submittedAt: DateTime.now(), numericAnswer: 331),
+        QuestionAnswer(uid: 'u1', displayName: 'A', submittedAt: DateTime.now(), numericAnswer: 330), // 1st (10) + exact (10) = 20
+        QuestionAnswer(uid: 'u2', displayName: 'B', submittedAt: DateTime.now(), numericAnswer: 340), // 2nd (1)  + close (3)  = 4
       ];
 
       final points = ScoringService.calculatePoints(
@@ -63,24 +77,31 @@ void main() {
         correctNumber: 330,
       );
 
-      expect(points, {'u1': 13, 'u2': 7});
+      expect(points, {'u1': 20, 'u2': 4});
     });
 
     test('handles ties with standard competition ranking', () {
       final q = makeEstimationQuestion();
+      // Target = 1000, all outside ±10% so pure base points for N=4: [10, 6, 3, 1]
       final answers = [
-        QuestionAnswer(uid: 'u1', displayName: 'A', submittedAt: DateTime.now(), numericAnswer: 320), // diff 10 -> 1st (10)
-        QuestionAnswer(uid: 'u2', displayName: 'B', submittedAt: DateTime.now(), numericAnswer: 340), // diff 10 -> 1st (10)
-        QuestionAnswer(uid: 'u3', displayName: 'C', submittedAt: DateTime.now(), numericAnswer: 350), // diff 20 -> 3rd (5)
+        QuestionAnswer(uid: 'u1', displayName: 'A', submittedAt: DateTime.now(), numericAnswer: 800),  // diff 200 -> 1st (10)
+        QuestionAnswer(uid: 'u2', displayName: 'B', submittedAt: DateTime.now(), numericAnswer: 1200), // diff 200 -> 1st (10)
+        QuestionAnswer(uid: 'u3', displayName: 'C', submittedAt: DateTime.now(), numericAnswer: 1300), // diff 300 -> 3rd (3)
+        QuestionAnswer(uid: 'u4', displayName: 'D', submittedAt: DateTime.now(), numericAnswer: 1500), // diff 500 -> 4th (1)
       ];
 
       final points = ScoringService.calculatePoints(
         question: q,
         answers: answers,
-        correctNumber: 330,
+        correctNumber: 1000,
       );
 
-      expect(points, {'u1': 10, 'u2': 10, 'u3': 5});
+      expect(points, {'u1': 10, 'u2': 10, 'u3': 3, 'u4': 1});
+    });
+
+    test('handles correctNumber == 0 safely without division by zero', () {
+      expect(ScoringService.estimationBonusPoints(0, 0), 10);
+      expect(ScoringService.estimationBonusPoints(1, 0), 0);
     });
   });
 
@@ -155,7 +176,7 @@ void main() {
 
       final history = ScoringService.buildScoreHistory(
         users: users,
-        resolvedQuestions: [q2, q1], // unsorted input
+        resolvedQuestions: [q2, q1],
       );
 
       expect(history['u1']!.map((p) => p.cumulativePoints).toList(), [10, 16]);
