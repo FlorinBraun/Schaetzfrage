@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "844267615322",
+    "project_id": "competition-tracker-7260c",
+    "storage_bucket": "competition-tracker-7260c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:844267615322:android:9de29260c77fd0a9355463",
+        "android_client_info": {
+          "package_name": "com.competitiontracker.schaetzfrage_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCWwYFnjqc_93ngD8IPUJYT3MSXwClblP8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:844267615322:android:0efabe2327ad6830355463",
+        "android_client_info": {
+          "package_name": "com.example.competitiontracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCWwYFnjqc_93ngD8IPUJYT3MSXwClblP8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:844267615322:android:2067f07192167ed9355463",
+        "android_client_info": {
+          "package_name": "de.braunflorin.abnehm_challenge"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCWwYFnjqc_93ngD8IPUJYT3MSXwClblP8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

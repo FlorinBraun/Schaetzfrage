@@ -1,0 +1,12 @@
+{
+  "name": "schaetzfrage-functions",
+  "description": "Push notifications for daily Schaetzfrage questions and 21:00 reminders",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}
