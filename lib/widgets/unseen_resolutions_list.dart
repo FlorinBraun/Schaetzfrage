@@ -199,7 +199,7 @@ class _UnseenResolutionsListState extends State<UnseenResolutionsList>
                               ),
                               const SizedBox(height: 5),
                               const Text(
-                                'Auflösung verdeckt — Tippe zum Aufdecken!',
+                                'Auflösung verdeckt. Tippe zum Aufdecken!',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w700,

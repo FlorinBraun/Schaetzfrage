@@ -311,7 +311,7 @@ class FirestoreService {
           resolvedAt: day3.add(const Duration(hours: 10)),
           correctNumber: 21196,
           resolutionNote:
-              'Inklusive aller Nebenmauern, Türme und Gräben — offiziell vermessen 2012.',
+              'Inklusive aller Nebenmauern, Türme und Gräben, offiziell vermessen 2012.',
           pointsAwarded: const {},
         ),
         answers: [

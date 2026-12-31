@@ -87,7 +87,7 @@ exports.remindUnansweredAt21 = onSchedule(
       tokens,
       notification: {
         title: "Noch nicht getippt!",
-        body: "Es ist 21:00 Uhr — die heutige Schätzfrage wartet noch auf deine Antwort (5 Min. Zeit).",
+        body: "Es ist 21:00 Uhr. Die heutige Schätzfrage wartet noch auf deine Antwort (5 Min. Zeit).",
       },
       data: {
         questionId: todayKey,

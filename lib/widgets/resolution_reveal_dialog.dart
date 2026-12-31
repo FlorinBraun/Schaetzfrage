@@ -22,10 +22,14 @@ class ResolutionRevealDialog extends StatefulWidget {
 }
 
 class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
-    with TickerProviderStateMixin {
-  late final AnimationController _sequenceController;
+    with SingleTickerProviderStateMixin {
+  /// 0 = Frage
+  /// 1 = Deine Schätzung
+  /// 2 = Richtige Lösung (+ Count-Up)
+  /// 3 = Punkte & Ergebnisliste
+  int _step = 0;
+
   late final AnimationController _confettiController;
-  bool _triggeredRevealHaptic = false;
   late final List<_Particle> _particles;
   late final List<QuestionAnswer> _sortedAnswers;
 
@@ -51,7 +55,7 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
     ];
     _particles = List.generate(18, (i) {
       final angle = rng.nextDouble() * math.pi * 2;
-      final speed = 45 + rng.nextDouble() * 95;
+      final speed = 45 + rng.nextDouble() * 90;
       return _Particle(
         vx: math.cos(angle) * speed,
         vy: math.sin(angle) * speed - 55,
@@ -65,35 +69,26 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
-
-    _sequenceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    )..addListener(() {
-        if (!_triggeredRevealHaptic && _sequenceController.value >= 0.30) {
-          _triggeredRevealHaptic = true;
-          HapticFeedback.lightImpact();
-          _confettiController.forward(from: 0);
-        }
-      });
-
-    _sequenceController.forward();
   }
 
   @override
   void dispose() {
-    _sequenceController.dispose();
     _confettiController.dispose();
     super.dispose();
   }
 
-  void _skipAnimation() {
-    if (_sequenceController.value < 0.99) {
-      _sequenceController.value = 1.0;
-      if (!_triggeredRevealHaptic) {
-        _triggeredRevealHaptic = true;
-        _confettiController.forward(from: 0);
+  void _advance() {
+    if (_step < 3) {
+      setState(() => _step++);
+      HapticFeedback.lightImpact();
+      if (_step == 3) {
+        final myPts = widget.question.pointsAwarded[widget.currentUid] ?? 0;
+        if (myPts > 0) {
+          _confettiController.forward(from: 0);
+        }
       }
+    } else {
+      Navigator.of(context).pop();
     }
   }
 
@@ -121,11 +116,19 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
         ? '${q.dateKey.substring(8, 10)}.${q.dateKey.substring(5, 7)}.${q.dateKey.substring(0, 4)}'
         : q.dateKey;
 
+    final buttonLabel = switch (_step) {
+      0 => 'Deine Schätzung anzeigen',
+      1 => 'Lösung aufdecken',
+      2 => 'Punkte anzeigen',
+      _ => 'Fertig',
+    };
+
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: GestureDetector(
-        onTap: _skipAnimation,
+        behavior: HitTestBehavior.opaque,
+        onTap: _step < 3 ? _advance : null,
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.center,
@@ -137,318 +140,376 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
                 borderRadius: BorderRadius.circular(28),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 32,
-                    offset: const Offset(0, 14),
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 28,
+                    offset: const Offset(0, 12),
                   ),
                 ],
               ),
-              child: AnimatedBuilder(
-                animation: _sequenceController,
-                builder: (context, _) {
-                  final t = _sequenceController.value;
-
-                  // Smooth 3D flip from t=0.14 to t=0.38 (no shaking)
-                  final flipProgress = ((t - 0.14) / 0.24).clamp(0.0, 1.0);
-                  final flipCurve = Curves.easeInOutCubic.transform(flipProgress);
-                  final angle = flipCurve * math.pi;
-                  final showFront = angle >= math.pi / 2;
-
-                  // Smooth count-up for numeric estimation (t=0.28..0.56)
-                  final countProgress = Curves.easeOutCubic.transform(
-                    ((t - 0.28) / 0.28).clamp(0.0, 1.0),
-                  );
-
-                  // Gentle fade & scale for points badge (t=0.52..0.72)
-                  final badgeProgress = Curves.easeOutCubic.transform(
-                    ((t - 0.52) / 0.20).clamp(0.0, 1.0),
-                  );
-
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Header with date badge, step dots, and close button
+                    Row(
                       children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            'Auflösung · $formattedDate',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
                         Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
+                          mainAxisSize: MainAxisSize.min,
+                          children: List.generate(4, (i) {
+                            final active = i <= _step;
+                            return AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                              width: i == _step ? 14 : 6,
+                              height: 6,
                               decoration: BoxDecoration(
-                                color: theme.colorScheme.primaryContainer,
+                                color: active
+                                    ? theme.colorScheme.primary
+                                    : Colors.grey.shade300,
                                 borderRadius: BorderRadius.circular(99),
                               ),
-                              child: Text(
-                                'Auflösung · $formattedDate',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () => Navigator.of(context).pop(),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          q.questionText,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            height: 1.3,
-                          ),
-                        ),
-                        if (myAnswer != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            'Dein Tipp: ${myAnswer.formattedAnswer(q)}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-
-                        // 3D Flip Card: ??? -> Revealed Answer
-                        Transform(
-                          alignment: Alignment.center,
-                          transform: Matrix4.identity()
-                            ..setEntry(3, 2, 0.0012)
-                            ..rotateY(angle),
-                          child: showFront
-                              ? Transform(
-                                  alignment: Alignment.center,
-                                  transform: Matrix4.identity()
-                                    ..rotateY(math.pi),
-                                  child: _buildRevealedCard(
-                                    q,
-                                    countProgress,
-                                    isExactHit,
-                                  ),
-                                )
-                              : _buildHiddenBackCard(theme),
-                        ),
-
-                        // Your earned points gentle fade-in badge
-                        if (myPoints != null && t >= 0.52) ...[
-                          const SizedBox(height: 14),
-                          Opacity(
-                            opacity: badgeProgress,
-                            child: Transform.scale(
-                              scale: 0.92 + (0.08 * badgeProgress),
-                              child: Center(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: isExactHit
-                                        ? const [
-                                            Color(0xFFF59E0B),
-                                            Color(0xFFEA580C),
-                                          ]
-                                        : myPoints > 0
-                                            ? const [
-                                                Color(0xFF10B981),
-                                                Color(0xFF059669),
-                                              ]
-                                            : const [
-                                                Color(0xFF64748B),
-                                                Color(0xFF475569),
-                                              ],
-                                  ),
-                                  borderRadius: BorderRadius.circular(99),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: (isExactHit
-                                              ? const Color(0xFFF59E0B)
-                                              : const Color(0xFF10B981))
-                                          .withValues(alpha: 0.35),
-                                      blurRadius: 14,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Text(
-                                  isExactHit
-                                      ? '🎯 VOLLTREFFER (+10)! +$myPoints Pkt.'
-                                      : isCloseHit
-                                          ? '🔥 Nah dran (+3)! +$myPoints Pkt.'
-                                          : myPoints > 0
-                                              ? '🎉 Du bekommst +$myPoints Punkte!'
-                                              : 'Leider 0 Punkte diesmal',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            ),
-                          ),
-                        ],
-
-                        // Fun fact / note
-                        if (q.resolutionNote != null &&
-                            q.resolutionNote!.isNotEmpty &&
-                            t >= 0.62) ...[
-                          const SizedBox(height: 12),
-                          Opacity(
-                            opacity: ((t - 0.62) / 0.15).clamp(0.0, 1.0),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: const Color(0xFFE2E8F0),
-                                ),
-                              ),
-                              child: Text(
-                                q.resolutionNote!,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: Colors.black87,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-
-                        // Staggered ranking list
-                        if (_sortedAnswers.isNotEmpty && t >= 0.64) ...[
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Ergebnisse der Runde',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                              color: Colors.black54,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ...List.generate(_sortedAnswers.length, (index) {
-                            final ans = _sortedAnswers[index];
-                            final pts = ans.pointsEarned ??
-                                q.pointsAwarded[ans.uid] ??
-                                0;
-                            final isMe = ans.uid == widget.currentUid;
-                            final start = 0.65 + (index * 0.06);
-                            final itemProgress = Curves.easeOutCubic.transform(
-                              ((t - start) / 0.14).clamp(0.0, 1.0),
                             );
-                            final medal = switch (index) {
-                              0 => '👑',
-                              1 => '🥈',
-                              2 => '🥉',
-                              _ => '${index + 1}.',
-                            };
+                          }),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
 
-                            return Opacity(
-                              opacity: itemProgress,
-                              child: Transform.translate(
-                                offset: Offset(0, (1 - itemProgress) * 18),
+                    // STEP 0: Question
+                    Text(
+                      q.questionText,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        height: 1.3,
+                      ),
+                    ),
+
+                    // STEP 1: Your guess
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeOutCubic,
+                      child: _step >= 1
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: _FadeSlideIn(
                                 child: Container(
-                                  margin: const EdgeInsets.only(bottom: 6),
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 9,
+                                    horizontal: 16,
+                                    vertical: 14,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: isMe
-                                        ? theme.colorScheme.primaryContainer
-                                            .withValues(alpha: 0.55)
-                                        : const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: isMe
-                                        ? Border.all(
-                                            color: theme.colorScheme.primary
-                                                .withValues(alpha: 0.5),
-                                          )
-                                        : null,
+                                    color: const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
                                   ),
                                   child: Row(
                                     children: [
-                                      SizedBox(
-                                        width: 26,
-                                        child: Text(
-                                          medal,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(fontSize: 15),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          isMe
-                                              ? '${ans.displayName} (Du)'
-                                              : ans.displayName,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontWeight: isMe
-                                                ? FontWeight.w800
-                                                : FontWeight.w600,
-                                            fontSize: 13.5,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        ans.formattedAnswer(q),
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: Colors.black87,
-                                        ),
+                                      Icon(
+                                        Icons.person_rounded,
+                                        size: 20,
+                                        color: theme.colorScheme.primary,
                                       ),
                                       const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 54,
-                                        child: Text(
-                                          '+$pts Pkt.',
-                                          textAlign: TextAlign.right,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 13,
-                                            color: pts > 0
-                                                ? const Color(0xFF059669)
-                                                : Colors.black45,
-                                          ),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'DEINE SCHÄTZUNG',
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                letterSpacing: 0.9,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.black54,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              myAnswer != null
+                                                  ? myAnswer.formattedAnswer(q)
+                                                  : 'Du hast diesmal nicht getippt',
+                                              style: const TextStyle(
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
                               ),
-                            );
-                          }),
-                        ],
-
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: Text(t < 0.85 ? 'Überspringen / Weiter' : 'Weiter'),
-                        ),
-                      ],
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                  );
-                },
+
+                    // STEP 2: Correct solution
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 340),
+                      curve: Curves.easeOutCubic,
+                      child: _step >= 2
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: _FadeSlideIn(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _buildSolutionCard(q, isExactHit),
+                                    if (q.resolutionNote != null &&
+                                        q.resolutionNote!.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF8FAFC),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: const Color(0xFFE2E8F0),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          q.resolutionNote!,
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            color: Colors.black87,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+
+                    // STEP 3: Points badge & full ranking
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 360),
+                      curve: Curves.easeOutCubic,
+                      child: _step >= 3
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: _FadeSlideIn(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (myPoints != null)
+                                      Center(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 18,
+                                            vertical: 9,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: isExactHit
+                                                  ? const [
+                                                      Color(0xFFF59E0B),
+                                                      Color(0xFFEA580C),
+                                                    ]
+                                                  : myPoints > 0
+                                                      ? const [
+                                                          Color(0xFF10B981),
+                                                          Color(0xFF059669),
+                                                        ]
+                                                      : const [
+                                                          Color(0xFF64748B),
+                                                          Color(0xFF475569),
+                                                        ],
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(99),
+                                          ),
+                                          child: Text(
+                                            isExactHit
+                                                ? '🎯 VOLLTREFFER (+10)! +$myPoints Pkt.'
+                                                : isCloseHit
+                                                    ? '🔥 Nah dran (+3)! +$myPoints Pkt.'
+                                                    : myPoints > 0
+                                                        ? '🎉 Du bekommst +$myPoints Punkte!'
+                                                        : 'Leider 0 Punkte diesmal',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 14.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (_sortedAnswers.isNotEmpty) ...[
+                                      const SizedBox(height: 16),
+                                      const Text(
+                                        'Ergebnisse der Runde',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5,
+                                          color: Colors.black54,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      ...List.generate(
+                                        _sortedAnswers.length,
+                                        (index) {
+                                          final ans = _sortedAnswers[index];
+                                          final pts = ans.pointsEarned ??
+                                              q.pointsAwarded[ans.uid] ??
+                                              0;
+                                          final isMe =
+                                              ans.uid == widget.currentUid;
+                                          final medal = switch (index) {
+                                            0 => '👑',
+                                            1 => '🥈',
+                                            2 => '🥉',
+                                            _ => '${index + 1}.',
+                                          };
+
+                                          return Container(
+                                            margin:
+                                                const EdgeInsets.only(bottom: 6),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 9,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isMe
+                                                  ? theme
+                                                      .colorScheme
+                                                      .primaryContainer
+                                                      .withValues(alpha: 0.55)
+                                                  : const Color(0xFFF8FAFC),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: isMe
+                                                  ? Border.all(
+                                                      color: theme
+                                                          .colorScheme.primary
+                                                          .withValues(
+                                                              alpha: 0.45),
+                                                    )
+                                                  : null,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                SizedBox(
+                                                  width: 26,
+                                                  child: Text(
+                                                    medal,
+                                                    textAlign: TextAlign.center,
+                                                    style: const TextStyle(
+                                                        fontSize: 15),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    isMe
+                                                        ? '${ans.displayName} (Du)'
+                                                        : ans.displayName,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontWeight: isMe
+                                                          ? FontWeight.w800
+                                                          : FontWeight.w600,
+                                                      fontSize: 13.5,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  ans.formattedAnswer(q),
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    color: Colors.black87,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 10),
+                                                SizedBox(
+                                                  width: 54,
+                                                  child: Text(
+                                                    '+$pts Pkt.',
+                                                    textAlign: TextAlign.right,
+                                                    style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 13,
+                                                      color: pts > 0
+                                                          ? const Color(
+                                                              0xFF059669)
+                                                          : Colors.black45,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: _advance,
+                      child: Text(buttonLabel),
+                    ),
+                    if (_step < 3) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Oder einfach irgendwo tippen',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Colors.grey.shade500,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
 
-            // Confetti particle overlay
+            // Subtle confetti overlay on step 3
             IgnorePointer(
               child: AnimatedBuilder(
                 animation: _confettiController,
@@ -473,60 +534,11 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
     );
   }
 
-  Widget _buildHiddenBackCard(ThemeData theme) {
-    return Container(
-      height: 112,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          colors: [
-            theme.colorScheme.primary,
-            const Color(0xFF7C3AED),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: const Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.auto_awesome_rounded, color: Colors.amberAccent, size: 30),
-          SizedBox(height: 6),
-          Text(
-            'Lösung wird enthüllt...',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRevealedCard(
-    DailyQuestion q,
-    double countProgress,
-    bool isExactHit,
-  ) {
-    String displayAnswer;
-    if (q.type == QuestionType.estimation && q.correctNumber != null) {
-      final animatedValue = q.correctNumber! * countProgress;
-      final formatted = q.correctNumber! == q.correctNumber!.roundToDouble()
-          ? animatedValue.round().toString()
-          : DailyQuestion.formatNumber(animatedValue);
-      displayAnswer = (q.unit != null && q.unit!.trim().isNotEmpty)
-          ? '$formatted ${q.unit!.trim()}'
-          : formatted;
-    } else {
-      displayAnswer = q.formattedCorrectAnswer();
-    }
-
+  Widget _buildSolutionCard(DailyQuestion q, bool isExactHit) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(
           colors: isExactHit
               ? const [Color(0xFFFEF3C7), Color(0xFFFDE68A)]
@@ -538,17 +550,16 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
           color: isExactHit
               ? const Color(0xFFF59E0B)
               : const Color(0xFF34D399),
-          width: 1.8,
+          width: 1.6,
         ),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             'RICHTIGE ANTWORT',
             style: TextStyle(
               fontSize: 11,
-              letterSpacing: 1.2,
+              letterSpacing: 1.1,
               fontWeight: FontWeight.w800,
               color: isExactHit
                   ? const Color(0xFFB45309)
@@ -556,20 +567,72 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            displayAnswer,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w900,
-              color: isExactHit
-                  ? const Color(0xFF92400E)
-                  : const Color(0xFF065F46),
-              fontFeatures: const [FontFeature.tabularFigures()],
+          if (q.type == QuestionType.estimation && q.correctNumber != null)
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: q.correctNumber!),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) {
+                final formatted =
+                    q.correctNumber! == q.correctNumber!.roundToDouble()
+                        ? value.round().toString()
+                        : DailyQuestion.formatNumber(value);
+                final text = (q.unit != null && q.unit!.trim().isNotEmpty)
+                    ? '$formatted ${q.unit!.trim()}'
+                    : formatted;
+                return Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: isExactHit
+                        ? const Color(0xFF92400E)
+                        : const Color(0xFF065F46),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                );
+              },
+            )
+          else
+            Text(
+              q.formattedCorrectAnswer(),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
+                color: isExactHit
+                    ? const Color(0xFF92400E)
+                    : const Color(0xFF065F46),
+              ),
             ),
-          ),
         ],
       ),
+    );
+  }
+}
+
+class _FadeSlideIn extends StatelessWidget {
+  const _FadeSlideIn({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - value) * 12),
+            child: child,
+          ),
+        );
+      },
+      child: child,
     );
   }
 }
@@ -601,13 +664,13 @@ class _ConfettiPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height * 0.35);
-    final t = progress * 1.4;
+    final center = Offset(size.width / 2, size.height * 0.45);
+    final t = progress * 1.3;
     final opacity = (1.0 - progress).clamp(0.0, 1.0);
 
     for (final p in particles) {
       final dx = center.dx + p.vx * t;
-      final dy = center.dy + p.vy * t + 0.5 * 320 * t * t;
+      final dy = center.dy + p.vy * t + 0.5 * 280 * t * t;
       final paint = Paint()..color = p.color.withValues(alpha: opacity);
 
       canvas.save();
@@ -615,7 +678,11 @@ class _ConfettiPainter extends CustomPainter {
       canvas.rotate(p.rotationSpeed * t);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: p.size, height: p.size * 0.6),
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: p.size,
+            height: p.size * 0.6,
+          ),
           const Radius.circular(2),
         ),
         paint,

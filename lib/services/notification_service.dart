@@ -133,7 +133,7 @@ class NotificationService {
       await _localNotifications.zonedSchedule(
         eveningReminderId,
         'Noch nicht getippt!',
-        'Die heutige Schätzfrage wartet noch — du hast 5 Minuten nach dem Öffnen.',
+        'Die heutige Schätzfrage wartet noch. Du hast 5 Minuten nach dem Öffnen.',
         reminderTime,
         details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
