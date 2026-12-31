@@ -82,6 +82,21 @@ class AuthService {
     await docRef.set(appUser.toMap());
   }
 
+  Future<void> updateDisplayName({
+    required String uid,
+    required String displayName,
+  }) async {
+    final trimmed = displayName.trim();
+    if (trimmed.length < 2) {
+      throw ArgumentError('Name muss mindestens 2 Zeichen haben.');
+    }
+    await _auth.currentUser?.updateDisplayName(trimmed);
+    await _firestore.collection(usersCollection).doc(uid).set(
+      {'displayName': trimmed},
+      SetOptions(merge: true),
+    );
+  }
+
   Future<void> updateFcmToken(String uid, String token) {
     return _firestore.collection(usersCollection).doc(uid).set(
       {'fcmToken': token},

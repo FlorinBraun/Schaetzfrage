@@ -51,6 +51,76 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _editDisplayName(AppUser currentUser) async {
+    final controller = TextEditingController(text: currentUser.displayName);
+    String? errorText;
+
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Anzeigename'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 24,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: 'Dein Name in der Challenge',
+              errorText: errorText,
+            ),
+            onSubmitted: (_) {
+              final trimmed = controller.text.trim();
+              if (trimmed.length < 2) {
+                setDialogState(() => errorText = 'Mindestens 2 Zeichen');
+              } else {
+                Navigator.of(context).pop(trimmed);
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final trimmed = controller.text.trim();
+                if (trimmed.length < 2) {
+                  setDialogState(() => errorText = 'Mindestens 2 Zeichen');
+                } else {
+                  Navigator.of(context).pop(trimmed);
+                }
+              },
+              child: const Text('Speichern'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    controller.dispose();
+    if (newName == null || newName == currentUser.displayName) return;
+
+    try {
+      await widget.authService.updateDisplayName(
+        uid: currentUser.uid,
+        displayName: newName,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Anzeigename geändert zu „$newName“')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Fehler beim Speichern: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _confirmSignOut() async {
     final shouldSignOut = await showDialog<bool>(
       context: context,
@@ -145,6 +215,39 @@ class _HomeScreenState extends State<HomeScreen> {
                               style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                             actions: [
+                              if (currentUser != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 2),
+                                  child: TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () =>
+                                        _editDisplayName(currentUser),
+                                    icon: const Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 18,
+                                    ),
+                                    label: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 100),
+                                      child: Text(
+                                        currentUser.displayName,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               if (currentUser != null && currentUser.isAdmin)
                                 IconButton(
                                   tooltip: 'Admin: Frage erstellen / auflösen',
