@@ -48,35 +48,34 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
       Color(0xFF38BDF8),
       Color(0xFFFACC15),
     ];
-    _particles = List.generate(40, (i) {
+    _particles = List.generate(18, (i) {
       final angle = rng.nextDouble() * math.pi * 2;
-      final speed = 80 + rng.nextDouble() * 180;
+      final speed = 45 + rng.nextDouble() * 95;
       return _Particle(
         vx: math.cos(angle) * speed,
-        vy: math.sin(angle) * speed - 90,
-        size: 5 + rng.nextDouble() * 6,
+        vy: math.sin(angle) * speed - 55,
+        size: 4 + rng.nextDouble() * 3.5,
         color: palette[i % palette.length],
-        rotationSpeed: (rng.nextDouble() - 0.5) * 10,
+        rotationSpeed: (rng.nextDouble() - 0.5) * 5,
       );
     });
 
     _confettiController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 1200),
     );
 
     _sequenceController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3400),
+      duration: const Duration(milliseconds: 2400),
     )..addListener(() {
-        if (!_triggeredRevealHaptic && _sequenceController.value >= 0.34) {
+        if (!_triggeredRevealHaptic && _sequenceController.value >= 0.30) {
           _triggeredRevealHaptic = true;
-          HapticFeedback.heavyImpact();
+          HapticFeedback.lightImpact();
           _confettiController.forward(from: 0);
         }
       });
 
-    HapticFeedback.lightImpact();
     _sequenceController.forward();
   }
 
@@ -143,24 +142,20 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
                 builder: (context, _) {
                   final t = _sequenceController.value;
 
-                  // Flip runs from t=0.24 to t=0.44
-                  final flipProgress = ((t - 0.24) / 0.20).clamp(0.0, 1.0);
-                  final flipCurve = Curves.easeInOutBack.transform(flipProgress);
+                  // Smooth 3D flip from t=0.14 to t=0.38 (no shaking)
+                  final flipProgress = ((t - 0.14) / 0.24).clamp(0.0, 1.0);
+                  final flipCurve = Curves.easeInOutCubic.transform(flipProgress);
                   final angle = flipCurve * math.pi;
                   final showFront = angle >= math.pi / 2;
 
-                  // Drumroll shake before flip (t=0.05..0.24)
-                  final shakeAmp = (t > 0.05 && t < 0.24) ? 5.0 : 0.0;
-                  final shakeX = math.sin(t * 140) * shakeAmp;
-
-                  // Count-up for numeric estimation (t=0.35..0.60)
-                  final countProgress = Curves.easeOutExpo.transform(
-                    ((t - 0.35) / 0.25).clamp(0.0, 1.0),
+                  // Smooth count-up for numeric estimation (t=0.28..0.56)
+                  final countProgress = Curves.easeOutCubic.transform(
+                    ((t - 0.28) / 0.28).clamp(0.0, 1.0),
                   );
 
-                  // Points badge pop (t=0.58..0.78)
-                  final badgeScale = Curves.elasticOut.transform(
-                    ((t - 0.58) / 0.22).clamp(0.0, 1.0),
+                  // Gentle fade & scale for points badge (t=0.52..0.72)
+                  final badgeProgress = Curves.easeOutCubic.transform(
+                    ((t - 0.52) / 0.20).clamp(0.0, 1.0),
                   );
 
                   return SingleChildScrollView(
@@ -219,34 +214,33 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
                         const SizedBox(height: 16),
 
                         // 3D Flip Card: ??? -> Revealed Answer
-                        Transform.translate(
-                          offset: Offset(shakeX, 0),
-                          child: Transform(
-                            alignment: Alignment.center,
-                            transform: Matrix4.identity()
-                              ..setEntry(3, 2, 0.0015)
-                              ..rotateY(angle),
-                            child: showFront
-                                ? Transform(
-                                    alignment: Alignment.center,
-                                    transform: Matrix4.identity()
-                                      ..rotateY(math.pi),
-                                    child: _buildRevealedCard(
-                                      q,
-                                      countProgress,
-                                      isExactHit,
-                                    ),
-                                  )
-                                : _buildHiddenBackCard(theme),
-                          ),
+                        Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..setEntry(3, 2, 0.0012)
+                            ..rotateY(angle),
+                          child: showFront
+                              ? Transform(
+                                  alignment: Alignment.center,
+                                  transform: Matrix4.identity()
+                                    ..rotateY(math.pi),
+                                  child: _buildRevealedCard(
+                                    q,
+                                    countProgress,
+                                    isExactHit,
+                                  ),
+                                )
+                              : _buildHiddenBackCard(theme),
                         ),
 
-                        // Your earned points bounce badge
-                        if (myPoints != null && t >= 0.58) ...[
+                        // Your earned points gentle fade-in badge
+                        if (myPoints != null && t >= 0.52) ...[
                           const SizedBox(height: 14),
-                          Transform.scale(
-                            scale: badgeScale,
-                            child: Center(
+                          Opacity(
+                            opacity: badgeProgress,
+                            child: Transform.scale(
+                              scale: 0.92 + (0.08 * badgeProgress),
+                              child: Center(
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 18,
@@ -294,6 +288,7 @@ class _ResolutionRevealDialogState extends State<ResolutionRevealDialog>
                                   ),
                                 ),
                               ),
+                            ),
                             ),
                           ),
                         ],
