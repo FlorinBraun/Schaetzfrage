@@ -139,13 +139,14 @@ class _AdminBottomSheetState extends State<AdminBottomSheet> {
     }
   }
 
-  Future<void> _seedYesterday() async {
+  Future<void> _seedUnseenResolutions() async {
     setState(() => _isBusy = true);
     try {
-      await widget.firestoreService.seedYesterdayTestQuestion(widget.adminUser);
+      await widget.firestoreService
+          .seedUnseenResolvedTestQuestions(widget.adminUser);
       if (mounted) {
         Navigator.of(context).pop();
-        _toast('Test-Frage für gestern angelegt! Öffne „Auflösen“ zum Testen (Lösung: 1665).');
+        _toast('3 ungesehene Auflösungen + Tipps angelegt! Tippe sie auf der Startseite an.');
       }
     } catch (e) {
       _toast('Fehler: $e');
@@ -219,9 +220,9 @@ class _AdminBottomSheetState extends State<AdminBottomSheet> {
             const SizedBox(height: 12),
             const Divider(),
             TextButton.icon(
-              onPressed: _isBusy ? null : _seedYesterday,
-              icon: const Icon(Icons.science_outlined, size: 18),
-              label: const Text('Test-Frage für gestern anlegen'),
+              onPressed: _isBusy ? null : _seedUnseenResolutions,
+              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: const Text('3 ungesehene Auflösungen (Test) anlegen'),
             ),
           ],
         ),

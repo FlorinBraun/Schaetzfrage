@@ -8,6 +8,7 @@ class AppUser {
     required this.isAdmin,
     required this.totalPoints,
     required this.colorIndex,
+    this.seenResolvedIds = const [],
     this.fcmToken,
     this.createdAt,
   });
@@ -18,6 +19,7 @@ class AppUser {
   final bool isAdmin;
   final int totalPoints;
   final int colorIndex;
+  final List<String> seenResolvedIds;
   final String? fcmToken;
   final DateTime? createdAt;
 
@@ -30,6 +32,11 @@ class AppUser {
       createdAt = createdRaw;
     }
 
+    final rawSeen = map['seenResolvedIds'];
+    final seenResolvedIds = rawSeen is List
+        ? rawSeen.map((e) => e.toString()).toList()
+        : <String>[];
+
     return AppUser(
       uid: uid,
       displayName: (map['displayName'] as String?)?.trim().isNotEmpty == true
@@ -39,6 +46,7 @@ class AppUser {
       isAdmin: map['isAdmin'] as bool? ?? false,
       totalPoints: (map['totalPoints'] as num?)?.toInt() ?? 0,
       colorIndex: (map['colorIndex'] as num?)?.toInt() ?? 0,
+      seenResolvedIds: seenResolvedIds,
       fcmToken: map['fcmToken'] as String?,
       createdAt: createdAt,
     );
@@ -51,6 +59,7 @@ class AppUser {
       'isAdmin': isAdmin,
       'totalPoints': totalPoints,
       'colorIndex': colorIndex,
+      'seenResolvedIds': seenResolvedIds,
       if (fcmToken != null) 'fcmToken': fcmToken,
       'createdAt': createdAt != null
           ? Timestamp.fromDate(createdAt!)

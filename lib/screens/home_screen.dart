@@ -9,6 +9,7 @@ import '../services/notification_service.dart';
 import '../widgets/admin_bottom_sheet.dart';
 import '../widgets/score_pager_card.dart';
 import '../widgets/today_question_card.dart';
+import '../widgets/unseen_resolutions_list.dart';
 import '../widgets/yesterday_solution_card.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -125,8 +126,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (context, resolvedSnap) {
                         final resolvedQuestions =
                             resolvedSnap.data ?? const <DailyQuestion>[];
-                        final latestResolved = resolvedQuestions.isNotEmpty
-                            ? resolvedQuestions.last
+                        final seenSet =
+                            currentUser?.seenResolvedIds.toSet() ?? const <String>{};
+                        final unseenResolved = resolvedQuestions
+                            .where((q) => !seenSet.contains(q.id))
+                            .toList();
+                        final seenResolved = resolvedQuestions
+                            .where((q) => seenSet.contains(q.id))
+                            .toList();
+                        final latestSeenResolved = seenResolved.isNotEmpty
+                            ? seenResolved.last
                             : null;
 
                         return Scaffold(
@@ -189,10 +198,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                             firestoreService:
                                                 widget.firestoreService,
                                           ),
-                                          if (latestResolved != null) ...[
+                                          if (unseenResolved.isNotEmpty) ...[
+                                            const SizedBox(height: 14),
+                                            UnseenResolutionsList(
+                                              unseenQuestions: unseenResolved,
+                                              currentUid: uid,
+                                              firestoreService:
+                                                  widget.firestoreService,
+                                            ),
+                                          ],
+                                          if (latestSeenResolved != null) ...[
                                             const SizedBox(height: 14),
                                             YesterdaySolutionCard(
-                                              question: latestResolved,
+                                              question: latestSeenResolved,
                                               currentUid: uid,
                                               firestoreService:
                                                   widget.firestoreService,

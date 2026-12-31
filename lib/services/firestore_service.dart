@@ -260,6 +260,175 @@ class FirestoreService {
     return pointsByUid;
   }
 
+  Future<void> markResolvedQuestionSeen({
+    required String uid,
+    required String questionId,
+  }) {
+    return _users.doc(uid).update({
+      'seenResolvedIds': FieldValue.arrayUnion([questionId]),
+    });
+  }
+
+  Future<List<QuestionAnswer>> fetchQuestionAnswers(String questionId) async {
+    final snap = await _questions.doc(questionId).collection('answers').get();
+    return snap.docs
+        .map((doc) => QuestionAnswer.fromMap(doc.id, doc.data()))
+        .toList();
+  }
+
+  /// Admin helper: Seeds 3 already-resolved, unseen questions from the past
+  /// 3 days with realistic guesses for the admin and 3 demo friends.
+  Future<void> seedUnseenResolvedTestQuestions(AppUser admin) async {
+    final now = DateTime.now();
+    final day3 = now.subtract(const Duration(days: 3));
+    final day2 = now.subtract(const Duration(days: 2));
+    final day1 = now.subtract(const Duration(days: 1));
+
+    final key3 = dateKeyFor(day3);
+    final key2 = dateKeyFor(day2);
+    final key1 = dateKeyFor(day1);
+
+    final demoUsers = [
+      (uid: 'demo_alex', name: 'Alex', colorIndex: 1),
+      (uid: 'demo_mira', name: 'Mira', colorIndex: 2),
+      (uid: 'demo_jonas', name: 'Jonas', colorIndex: 3),
+    ];
+
+    final specs = [
+      (
+        date: day3,
+        key: key3,
+        question: DailyQuestion(
+          id: key3,
+          dateKey: key3,
+          questionText: 'Wie lang ist die Chinesische Mauer insgesamt?',
+          type: QuestionType.estimation,
+          options: const [],
+          unit: 'km',
+          createdAt: day3,
+          createdBy: admin.uid,
+          isResolved: true,
+          resolvedAt: day3.add(const Duration(hours: 10)),
+          correctNumber: 21196,
+          resolutionNote:
+              'Inklusive aller Nebenmauern, Türme und Gräben — offiziell vermessen 2012.',
+          pointsAwarded: const {},
+        ),
+        answers: [
+          QuestionAnswer(uid: admin.uid, displayName: admin.displayName, submittedAt: day3, numericAnswer: 18500),
+          QuestionAnswer(uid: 'demo_alex', displayName: 'Alex', submittedAt: day3, numericAnswer: 8800),
+          QuestionAnswer(uid: 'demo_mira', displayName: 'Mira', submittedAt: day3, numericAnswer: 20400),
+          QuestionAnswer(uid: 'demo_jonas', displayName: 'Jonas', submittedAt: day3, numericAnswer: 15000),
+        ],
+      ),
+      (
+        date: day2,
+        key: key2,
+        question: DailyQuestion(
+          id: key2,
+          dateKey: key2,
+          questionText: 'Welches Land hat die meisten natürlichen Seen der Welt?',
+          type: QuestionType.multipleChoice,
+          options: const ['Finnland', 'Kanada', 'Russland'],
+          createdAt: day2,
+          createdBy: admin.uid,
+          isResolved: true,
+          resolvedAt: day2.add(const Duration(hours: 10)),
+          correctOptionIndex: 1,
+          resolutionNote:
+              'Über die Hälfte aller natürlichen Seen weltweit liegt in Kanada (über 879.000!).',
+          pointsAwarded: const {},
+        ),
+        answers: [
+          QuestionAnswer(uid: admin.uid, displayName: admin.displayName, submittedAt: day2, selectedOptionIndex: 1),
+          QuestionAnswer(uid: 'demo_alex', displayName: 'Alex', submittedAt: day2, selectedOptionIndex: 0),
+          QuestionAnswer(uid: 'demo_mira', displayName: 'Mira', submittedAt: day2, selectedOptionIndex: 1),
+          QuestionAnswer(uid: 'demo_jonas', displayName: 'Jonas', submittedAt: day2, selectedOptionIndex: 2),
+        ],
+      ),
+      (
+        date: day1,
+        key: key1,
+        question: DailyQuestion(
+          id: key1,
+          dateKey: key1,
+          questionText: 'Wie viele Treppenstufen hat der Eiffelturm bis zur Spitze?',
+          type: QuestionType.estimation,
+          options: const [],
+          unit: 'Stufen',
+          createdAt: day1,
+          createdBy: admin.uid,
+          isResolved: true,
+          resolvedAt: day1.add(const Duration(hours: 10)),
+          correctNumber: 1665,
+          resolutionNote:
+              'Für Besucher sind allerdings nur die ersten 674 Stufen bis zur 2. Etage freigegeben.',
+          pointsAwarded: const {},
+        ),
+        answers: [
+          QuestionAnswer(uid: admin.uid, displayName: admin.displayName, submittedAt: day1, numericAnswer: 1665),
+          QuestionAnswer(uid: 'demo_alex', displayName: 'Alex', submittedAt: day1, numericAnswer: 1450),
+          QuestionAnswer(uid: 'demo_mira', displayName: 'Mira', submittedAt: day1, numericAnswer: 1680),
+          QuestionAnswer(uid: 'demo_jonas', displayName: 'Jonas', submittedAt: day1, numericAnswer: 1920),
+        ],
+      ),
+    ];
+
+    final totals = <String, int>{
+      admin.uid: 0,
+      'demo_alex': 0,
+      'demo_mira': 0,
+      'demo_jonas': 0,
+    };
+
+    final batch = _firestore.batch();
+
+    for (final spec in specs) {
+      final pts = ScoringService.calculatePoints(
+        question: spec.question,
+        answers: spec.answers,
+        correctNumber: spec.question.correctNumber,
+        correctOptionIndex: spec.question.correctOptionIndex,
+      );
+
+      final qRef = _questions.doc(spec.key);
+      final qData = spec.question.toMap()..['pointsAwarded'] = pts;
+      batch.set(qRef, qData);
+
+      for (final ans in spec.answers) {
+        final earned = pts[ans.uid] ?? 0;
+        totals[ans.uid] = (totals[ans.uid] ?? 0) + earned;
+        final ansData = ans.toMap()..['pointsEarned'] = earned;
+        batch.set(qRef.collection('answers').doc(ans.uid), ansData);
+      }
+    }
+
+    for (final u in demoUsers) {
+      batch.set(
+        _users.doc(u.uid),
+        {
+          'displayName': u.name,
+          'email': '${u.uid}@demo.local',
+          'isAdmin': false,
+          'totalPoints': totals[u.uid] ?? 0,
+          'colorIndex': u.colorIndex,
+          'seenResolvedIds': <String>[],
+          'createdAt': Timestamp.fromDate(day3),
+        },
+        SetOptions(merge: true),
+      );
+    }
+
+    // Mark the 3 test questions as unseen for the admin so they appear in the
+    // hidden reveal list immediately, and set admin totalPoints cleanly.
+    batch.update(_users.doc(admin.uid), {
+      'totalPoints': totals[admin.uid] ?? 0,
+      'seenResolvedIds': FieldValue.arrayRemove([key3, key2, key1]),
+    });
+
+    await batch.commit();
+  }
+
   /// Admin helper: Seeds an unresolved question for yesterday with sample
   /// players and answers so the resolve flow and full UI can be tested.
   Future<void> seedYesterdayTestQuestion(AppUser admin) async {
