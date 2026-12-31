@@ -24,7 +24,7 @@ on:
 
 jobs:
   build_ios:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       BUNDLE_ID: com.competitiontracker.schaetzfrageApp
