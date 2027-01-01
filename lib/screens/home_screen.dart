@@ -34,8 +34,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    widget.authService.ensureUserProfile(widget.firebaseUser);
-    NotificationService.instance.initialize(
+    _initUserAndNotifications();
+  }
+
+  Future<void> _initUserAndNotifications() async {
+    await widget.authService.ensureUserProfile(widget.firebaseUser);
+    await NotificationService.instance.initialize(
       onToken: (token) => widget.authService.updateFcmToken(
         widget.firebaseUser.uid,
         token,

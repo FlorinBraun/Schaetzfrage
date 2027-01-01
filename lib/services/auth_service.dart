@@ -63,23 +63,44 @@ class AuthService {
     return credential;
   }
 
+  static const Set<String> _defaultAdminEmails = {
+    'braun.florin@web.de',
+    'florin.braun@icloud.com',
+  };
+
+  bool _isDefaultAdminEmail(String? email) {
+    if (email == null) return false;
+    return _defaultAdminEmails.contains(email.trim().toLowerCase());
+  }
+
   Future<void> ensureUserProfile(User user) async {
     final docRef = _firestore.collection(usersCollection).doc(user.uid);
     final snap = await docRef.get();
-    if (snap.exists) return;
+    final data = snap.data();
+    final hasCompleteProfile = snap.exists &&
+        data != null &&
+        data['displayName'] != null &&
+        data['email'] != null;
+    if (hasCompleteProfile) return;
 
     final existing = await _firestore.collection(usersCollection).get();
+    final otherCompleteUsers = existing.docs.where(
+      (d) => d.id != user.uid && d.data()['displayName'] != null,
+    );
+    final isAdmin =
+        _isDefaultAdminEmail(user.email) || otherCompleteUsers.isEmpty;
+
     final appUser = AppUser(
       uid: user.uid,
       displayName: (user.displayName?.trim().isNotEmpty == true)
           ? user.displayName!.trim()
           : (user.email ?? 'Spieler').split('@').first,
       email: user.email ?? '',
-      isAdmin: existing.docs.isEmpty,
-      totalPoints: 0,
-      colorIndex: existing.docs.length,
+      isAdmin: isAdmin,
+      totalPoints: (data?['totalPoints'] as num?)?.toInt() ?? 0,
+      colorIndex: (data?['colorIndex'] as num?)?.toInt() ?? otherCompleteUsers.length,
     );
-    await docRef.set(appUser.toMap());
+    await docRef.set(appUser.toMap(), SetOptions(merge: true));
   }
 
   Future<void> updateDisplayName({
